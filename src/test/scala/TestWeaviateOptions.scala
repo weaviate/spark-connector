@@ -215,7 +215,7 @@ class TestWeaviateOptions extends AnyFunSuite {
     assert(weaviateOptions.oidcAccessToken == "accessToken")
     assert(weaviateOptions.oidcAccessTokenLifetime == 100)
     assert(weaviateOptions.oidcRefreshToken == "refreshToken")
-    assert(weaviateOptions.headers.size == 2)
+    assert(weaviateOptions.headers.size == 3)
     assert(weaviateOptions.headers.asJava.get("x-openai-api-key") == "OPENAI_KEY")
     assert(weaviateOptions.headers.asJava.get("x-cohere-api-key") == "COHERE_KEY")
   }
@@ -236,7 +236,8 @@ class TestWeaviateOptions extends AnyFunSuite {
     assert(weaviateOptions.timeout == 60)
     assert(weaviateOptions.apiKey == "apiKey")
     assert(weaviateOptions.grpcSecured)
-    assert(weaviateOptions.grpcHost == "localhost:50051")
+    assert(weaviateOptions.grpcHost == "localhost")
+    assert(weaviateOptions.grpcPort == 50051)
 
     val options2: CaseInsensitiveStringMap =
       new CaseInsensitiveStringMap(Map("scheme" -> "http", "host" -> "localhost",
@@ -320,5 +321,120 @@ class TestWeaviateOptions extends AnyFunSuite {
     assert(weaviateOptions.multiVectors.asJava.get("multivector1") == "mv")
     assert(weaviateOptions.multiVectors.asJava.get("multivector2") == "colbert")
   }
-}
 
+  test("Test integration header is set by default") {
+    val options: CaseInsensitiveStringMap =
+      new CaseInsensitiveStringMap(Map("scheme" -> "http", "host" -> "localhost", "className" -> "pinball").asJava)
+    val weaviateOptions: WeaviateOptions = new WeaviateOptions(options)
+
+    assert(weaviateOptions.headers.size == 1)
+    assert(weaviateOptions.headers("X-Weaviate-Client-Integration") == s"spark-connector/${BuildInfo.version}")
+  }
+
+  test("Test integration header can be overridden") {
+    val options: CaseInsensitiveStringMap =
+      new CaseInsensitiveStringMap(Map("scheme" -> "http", "host" -> "localhost", "className" -> "pinball",
+        "header:X-Weaviate-Client-Integration" -> "my-pipeline/1.0").asJava)
+    val weaviateOptions: WeaviateOptions = new WeaviateOptions(options)
+
+    assert(weaviateOptions.headers.size == 1)
+    assert(weaviateOptions.headers("x-weaviate-client-integration") == "my-pipeline/1.0")
+  }
+
+  test("Test host and grpc:host accept host:port") {
+    val options: CaseInsensitiveStringMap =
+      new CaseInsensitiveStringMap(Map("scheme" -> "http", "host" -> "localhost:8081", "className" -> "pinball").asJava)
+    val weaviateOptions: WeaviateOptions = new WeaviateOptions(options)
+
+    assert(weaviateOptions.host == "localhost")
+    assert(weaviateOptions.port == 8081)
+    assert(weaviateOptions.grpcHost == "localhost")
+    assert(weaviateOptions.grpcPort == 50051)
+
+    val options2: CaseInsensitiveStringMap =
+      new CaseInsensitiveStringMap(Map("scheme" -> "http", "host" -> "localhost:8081", "port" -> "8082",
+        "grpc:host" -> "grpc.local:50052", "className" -> "pinball").asJava)
+    val weaviateOptions2: WeaviateOptions = new WeaviateOptions(options2)
+
+    assert(weaviateOptions2.host == "localhost")
+    assert(weaviateOptions2.port == 8082)
+    assert(weaviateOptions2.grpcHost == "grpc.local")
+    assert(weaviateOptions2.grpcPort == 50052)
+  }
+
+  test("Test ports default by scheme") {
+    val http: WeaviateOptions = new WeaviateOptions(
+      new CaseInsensitiveStringMap(Map("scheme" -> "http", "host" -> "localhost", "className" -> "pinball").asJava))
+    assert(http.port == 80)
+    assert(http.grpcPort == 50051)
+
+    val https: WeaviateOptions = new WeaviateOptions(
+      new CaseInsensitiveStringMap(Map("scheme" -> "https", "host" -> "weaviate.example.com", "className" -> "pinball").asJava))
+    assert(https.host == "weaviate.example.com")
+    assert(https.port == 443)
+    assert(https.grpcHost == "weaviate.example.com")
+    assert(https.grpcPort == 443)
+  }
+
+  test("Test grpc:host defaults to the grpc- hostname on Weaviate Cloud") {
+    val cloud: WeaviateOptions = new WeaviateOptions(
+      new CaseInsensitiveStringMap(Map("scheme" -> "https", "host" -> "abc123.c0.europe-west3.gcp.weaviate.cloud", "className" -> "pinball").asJava))
+    assert(cloud.host == "abc123.c0.europe-west3.gcp.weaviate.cloud")
+    assert(cloud.grpcHost == "grpc-abc123.c0.europe-west3.gcp.weaviate.cloud")
+    assert(cloud.grpcPort == 443)
+
+    val explicit: WeaviateOptions = new WeaviateOptions(
+      new CaseInsensitiveStringMap(Map("scheme" -> "https", "host" -> "abc123.weaviate.cloud",
+        "grpc:host" -> "grpc-abc123.weaviate.cloud", "className" -> "pinball").asJava))
+    assert(explicit.grpcHost == "grpc-abc123.weaviate.cloud")
+
+    val selfHosted: WeaviateOptions = new WeaviateOptions(
+      new CaseInsensitiveStringMap(Map("scheme" -> "https", "host" -> "weaviate.example.com", "className" -> "pinball").asJava))
+    assert(selfHosted.grpcHost == "weaviate.example.com")
+  }
+
+  test("Test oidc:scopes is parsed") {
+    def scopes(value: Option[String]): List[String] = {
+      val base = Map("scheme" -> "http", "host" -> "localhost", "className" -> "pinball")
+      new WeaviateOptions(new CaseInsensitiveStringMap((base ++ value.map("oidc:scopes" -> _)).asJava)).oidcScopes
+    }
+
+    assert(scopes(None) == List.empty)
+    assert(scopes(Some("offline_access")) == List("offline_access"))
+    assert(scopes(Some(" openid , offline_access,,")) == List("openid", "offline_access"))
+  }
+
+  test("Test proxy options are set correctly") {
+    val defaults: WeaviateOptions = new WeaviateOptions(
+      new CaseInsensitiveStringMap(Map("scheme" -> "http", "host" -> "localhost", "className" -> "pinball").asJava))
+    assert(defaults.proxyHost == "")
+    assert(defaults.proxyPort == 8080)
+    assert(defaults.proxyScheme == "http")
+    assert(defaults.proxyUsername == null)
+
+    val options: WeaviateOptions = new WeaviateOptions(
+      new CaseInsensitiveStringMap(Map("scheme" -> "http", "host" -> "localhost", "className" -> "pinball",
+        "proxy:host" -> "proxy.local", "proxy:port" -> "3128", "proxy:scheme" -> "https",
+        "proxy:username" -> "user", "proxy:password" -> "pass").asJava))
+    assert(options.proxyHost == "proxy.local")
+    assert(options.proxyPort == 3128)
+    assert(options.proxyScheme == "https")
+    assert(options.proxyUsername == "user")
+    assert(options.proxyPassword == "pass")
+  }
+
+  test("Test trust store is loaded") {
+    val file = java.io.File.createTempFile("truststore", ".p12")
+    file.deleteOnExit()
+    val keyStore = java.security.KeyStore.getInstance("PKCS12")
+    keyStore.load(null, null)
+    val out = new java.io.FileOutputStream(file)
+    try keyStore.store(out, "secret".toCharArray) finally out.close()
+
+    val options: WeaviateOptions = new WeaviateOptions(
+      new CaseInsensitiveStringMap(Map("scheme" -> "https", "host" -> "weaviate.example.com", "className" -> "pinball",
+        "trustStore" -> file.getAbsolutePath, "trustStorePassword" -> "secret", "trustStoreType" -> "PKCS12").asJava))
+    assert(options.trustStoreType == "PKCS12")
+    assert(options.loadTrustManagerFactory().getTrustManagers.nonEmpty)
+  }
+}

@@ -5,7 +5,8 @@ import org.apache.spark.sql.execution.streaming.MemoryStream
 import org.apache.spark.sql.{AnalysisException, DataFrame, Encoder, Encoders}
 import org.scalatest.BeforeAndAfter
 import org.scalatest.funsuite.AnyFunSuite
-import io.weaviate.client6.v1.api.collections.Property
+import io.weaviate.client6.v1.api.collections.{CollectionConfig, MultiTenancy, Property, VectorConfig}
+import io.weaviate.client6.v1.api.collections.tenants.Tenant
 import io.weaviate.client6.v1.internal.ObjectBuilder
 import org.apache.spark.SparkException
 
@@ -57,6 +58,43 @@ class SparkIntegrationTest
     assert(props.get("content") == "Sam and Sam")
     assert(props.get("wordCount") == 3)
     assert(results.size == 1)
+    WeaviateDocker.deleteClass()
+  }
+
+  test("Client is recreated after it is closed") {
+    val options = new WeaviateOptions(WeaviateDocker.options)
+    val first = options.getClient()
+    options.closeClient()
+    options.closeClient()
+    assert(options.getClient() ne first)
+    assert(options.getClient().collections.list().isEmpty)
+    options.closeClient()
+  }
+
+  test("Article with tenant") {
+    client.collections.create(new CollectionConfig.Builder("Article")
+      .properties(Property.text("title"), Property.text("content"), Property.integer("wordCount"))
+      .vectorConfig(VectorConfig.selfProvided())
+      .multiTenancy(MultiTenancy.of(_.enabled(true)))
+      .build())
+    client.collections.use("Article").tenants.create(Tenant.active("TenantA"), Tenant.active("TenantB"))
+    import spark.implicits._
+    val articles = Seq(Article("Sam", "Sam and Sam", 3)).toDF
+
+    articles.write
+      .format("io.weaviate.spark.Weaviate")
+      .option("scheme", "http")
+      .option("host", "localhost")
+      .option("port", "8080")
+      .option("className", "Article")
+      .option("tenant", "TenantA")
+      .option("consistencyLevel", "ONE")
+      .mode("append")
+      .save()
+
+    val article = client.collections.use("Article")
+    assert(article.withTenant("TenantA").query.fetchObjects().objects().size == 1)
+    assert(article.withTenant("TenantB").query.fetchObjects().objects().isEmpty)
     WeaviateDocker.deleteClass()
   }
 
