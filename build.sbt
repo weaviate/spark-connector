@@ -3,7 +3,7 @@ import ReleaseTransformations._
 
 resolvers += Resolver.mavenLocal
 
-ThisBuild / scalaVersion := "2.13.17"
+ThisBuild / scalaVersion := "2.13.18"
 
 javaOptions ++= Seq("-target", "17", "-source", "17")
 
@@ -18,12 +18,12 @@ lazy val root = (project in file("."))
 
 ThisBuild / scalafixDependencies += "org.scalalint" %% "rules" % "0.2.1" % "runtime"
 
-lazy val sparkVersion = "4.0.1"
-lazy val grpcNettyShadedVersion = "1.85.1"
-lazy val weaviateClient6Version = "6.3.2"
+lazy val sparkVersion = "4.3.0"
+lazy val grpcNettyShadedVersion = "1.86.0"
+lazy val weaviateClient6Version = "6.3.3"
 lazy val scalaCollectionCompatVersion = "2.14.0"
-lazy val scalatestVersion = "3.2.19"
-lazy val gsonVersion = "2.14.0"
+lazy val scalatestVersion = "3.2.20"
+lazy val gsonVersion = "2.15.0"
 libraryDependencies ++= Seq(
   "org.scalatest" %% "scalatest" % scalatestVersion % "test",
   "org.apache.spark" %% "spark-core" % sparkVersion % "provided,test",

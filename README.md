@@ -1,7 +1,7 @@
 # Weaviate Spark Connector
 For use in [Spark](https://spark.apache.org/docs/latest/) jobs to populate a Weaviate vector database.
 
-From 1.5.0 the connector is built for Spark 4.0 and Scala 2.13, and needs Java 17 or later. For Spark 3.5 and Scala 2.12, use 1.4.0.
+From 1.5.0 the connector is built for Spark 4.3 and Scala 2.13, and needs Java 17 or later. For Spark 3.5 and Scala 2.12, use 1.4.0.
 
 ## Installation
 You can choose one of the following options to install the Weaviate Spark Connector:
@@ -213,7 +213,7 @@ Please also take a look at the
 This repository uses [SBT](https://www.scala-sbt.org/) to compile the code. SBT can be installed on MacOS
 following the instructions [here](https://www.scala-sbt.org/1.x/docs/Setup.html).
 
-You will also need Java 8+ and Scala 2.12 installed. The easiest way to get everything set up is to install IntelliJ.
+You will also need Java 17+ and Scala 2.13 installed. The easiest way to get everything set up is to install IntelliJ.
 
 To compile the package simply run `sbt compile` to ensure that you have everything needed to run the Spark connector.
 

@@ -1,4 +1,4 @@
-pyspark==4.0.1
+pyspark==4.3.0
 pytest
 docker
 weaviate-client==3.26.7
