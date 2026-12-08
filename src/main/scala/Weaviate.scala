@@ -15,7 +15,7 @@ class Weaviate extends TableProvider with DataSourceRegister {
     val weaviateOptions = new WeaviateOptions(options)
     val client = weaviateOptions.getClient()
     val className = weaviateOptions.className
-    val result = client.collections.getConfig(className)
+    val result = try client.collections.getConfig(className) finally weaviateOptions.closeClient()
     if (result.isEmpty) throw WeaviateClassNotFoundError(s"Collection ${className} was not found.")
     val properties = result
       .map(r => r.properties().asScala)

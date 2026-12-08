@@ -37,8 +37,7 @@ case class WeaviateDataWriter(weaviateOptions: WeaviateOptions, schema: StructTy
 
     val collection = client.collections
       .use(weaviateOptions.className)
-      .withTenant(weaviateOptions.tenant)
-      .withConsistencyLevel(weaviateOptions.consistencyLevel)
+      .withDefaults(_.tenant(weaviateOptions.tenant).consistencyLevel(weaviateOptions.consistencyLevel))
 
     val results = collection.data.insertMany(batch.values.toList.asJava)
 
@@ -218,7 +217,7 @@ case class WeaviateDataWriter(weaviateOptions: WeaviateOptions, schema: StructTy
   }
 
   override def close(): Unit = {
-    // TODO add logic for closing
+    weaviateOptions.closeClient()
     logInfo("closed")
   }
 

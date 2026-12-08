@@ -1,3 +1,4 @@
+import xerial.sbt.Sonatype.sonatypeCentralHost
 import ReleaseTransformations._
 
 resolvers += Resolver.mavenLocal
@@ -7,19 +8,22 @@ ThisBuild / scalaVersion := "2.13.17"
 javaOptions ++= Seq("-target", "17", "-source", "17")
 
 lazy val root = (project in file("."))
+  .enablePlugins(BuildInfoPlugin)
   .settings(
     name := "spark-connector",
-    idePackagePrefix := Some("io.weaviate.spark")
+    idePackagePrefix := Some("io.weaviate.spark"),
+    buildInfoKeys := Seq[BuildInfoKey](version),
+    buildInfoPackage := "io.weaviate.spark"
   )
 
 ThisBuild / scalafixDependencies += "org.scalalint" %% "rules" % "0.2.1" % "runtime"
 
 lazy val sparkVersion = "4.0.1"
-lazy val grpcNettyShadedVersion = "1.76.0"
-lazy val weaviateClient6Version = "6.0.1"
+lazy val grpcNettyShadedVersion = "1.85.1"
+lazy val weaviateClient6Version = "6.3.2"
 lazy val scalaCollectionCompatVersion = "2.14.0"
 lazy val scalatestVersion = "3.2.19"
-lazy val gsonVersion = "2.13.2"
+lazy val gsonVersion = "2.14.0"
 libraryDependencies ++= Seq(
   "org.scalatest" %% "scalatest" % scalatestVersion % "test",
   "org.apache.spark" %% "spark-core" % sparkVersion % "provided,test",
@@ -88,8 +92,7 @@ Test / parallelExecution := false
 pomIncludeRepository := { _ => false }
 publishMavenStyle := true
 publishTo := sonatypePublishToBundle.value
-sonatypeCredentialHost := "s01.oss.sonatype.org"
-sonatypeRepository := "https://s01.oss.sonatype.org/service/local"
+sonatypeCredentialHost := sonatypeCentralHost
 sonatypeProfileName := "io.weaviate"
 
 // Custom release process
