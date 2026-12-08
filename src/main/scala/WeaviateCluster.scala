@@ -7,7 +7,7 @@ import org.apache.spark.sql.types.StructType
 import java.util
 import scala.jdk.CollectionConverters._
 
-case class WeaviateCluster(weaviateOptions: WeaviateOptions, schema: StructType) extends SupportsWrite {
+case class WeaviateCluster(weaviateOptions: WeaviateOptions, override val schema: StructType) extends SupportsWrite {
   override def name(): String = weaviateOptions.className
 
   override def newWriteBuilder(info: LogicalWriteInfo): WriteBuilder = {

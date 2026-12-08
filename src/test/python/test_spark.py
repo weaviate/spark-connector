@@ -14,7 +14,6 @@ from pyspark.sql.types import StructType, StructField, StringType, ArrayType, Do
     DateType
 import weaviate
 import pandas as pd
-import py4j
 from testcontainers.kafka import KafkaContainer
 from kafka import KafkaProducer
 
@@ -59,7 +58,7 @@ def spark():
         .appName("Weaviate Pyspark Tests")
         .master('local')
         .config("spark.jars", spark_connector_jar_path)
-        .config("spark.jars.packages", "org.apache.spark:spark-sql-kafka-0-10_2.13:4.0.1")
+        .config("spark.jars.packages", "org.apache.spark:spark-sql-kafka-0-10_2.13:4.3.0")
         .config("spark.driver.host", "127.0.0.1")
         .getOrCreate()
     )
@@ -233,19 +232,22 @@ def test_id_column(spark: SparkSession, weaviate_client: weaviate.Client):
     assert len(weaviate_articles) == 1
     assert weaviate_articles[0]["id"] == article1_id
 
+    # PySpark converts a uuid.UUID in a StringType column to its string form.
     article2_id = uuid.UUID(int=2)
     articles = [(article2_id, "Sam and Sam")]
-    with pytest.raises(py4j.protocol.Py4JJavaError):
-        df = spark.createDataFrame(data=articles, schema=spark_schema)
-        df.write.format("io.weaviate.spark.Weaviate") \
-            .option("scheme", "http") \
-            .option("host", "localhost") \
-            .option("port", "8080") \
-            .option("grpc:host", "localhost") \
-            .option("grpc:port", "50051") \
-            .option("className", "Article") \
-            .option("id", "id") \
-            .mode("append").save()
+    df = spark.createDataFrame(data=articles, schema=spark_schema)
+    df.write.format("io.weaviate.spark.Weaviate") \
+        .option("scheme", "http") \
+        .option("host", "localhost") \
+        .option("port", "8080") \
+        .option("grpc:host", "localhost") \
+        .option("grpc:port", "50051") \
+        .option("className", "Article") \
+        .option("id", "id") \
+        .mode("append").save()
+
+    weaviate_ids = {a["id"] for a in weaviate_client.data_object.get(class_name="Article").get("objects")}
+    assert weaviate_ids == {article1_id, str(article2_id)}
 
 
 movie_spark_schema = StructType([

@@ -1,7 +1,7 @@
 package io.weaviate.spark
 
 import io.weaviate.client6.v1.api.collections.query.FetchObjects
-import org.apache.spark.sql.execution.streaming.MemoryStream
+import org.apache.spark.sql.execution.streaming.runtime.MemoryStream
 import org.apache.spark.sql.{AnalysisException, DataFrame, Encoder, Encoders}
 import org.scalatest.BeforeAndAfter
 import org.scalatest.funsuite.AnyFunSuite
@@ -160,7 +160,7 @@ class SparkIntegrationTest
     )
     import spark.implicits._
     implicit val articleEncoder: Encoder[ArticleWithAll] = Encoders.product[ArticleWithAll]
-    val inputStream: MemoryStream[ArticleWithAll] = new MemoryStream[ArticleWithAll](1, spark.sqlContext, Some(1))
+    val inputStream: MemoryStream[ArticleWithAll] = new MemoryStream[ArticleWithAll](1, spark, Some(1))
     val inputStreamDF = inputStream.toDF
 
     val articles = List.fill(20)(ArticleWithAll("Sam", "Sam and Sam", 3, null, "not-used", true))
