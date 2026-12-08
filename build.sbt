@@ -1,4 +1,3 @@
-import xerial.sbt.Sonatype.sonatypeCentralHost
 import ReleaseTransformations._
 
 resolvers += Resolver.mavenLocal
@@ -91,9 +90,14 @@ Test / parallelExecution := false
 // Remove all additional repository other than Maven Central from POM
 pomIncludeRepository := { _ => false }
 publishMavenStyle := true
-publishTo := sonatypePublishToBundle.value
-sonatypeCredentialHost := sonatypeCentralHost
-sonatypeProfileName := "io.weaviate"
+ThisBuild / versionScheme := Some("early-semver")
+
+ThisBuild / publishTo := {
+  val centralSnapshots = "https://central.sonatype.com/repository/maven-snapshots/"
+  if (isSnapshot.value) Some("central-snapshots" at centralSnapshots)
+  else localStaging.value
+}
+Global / pgpSigningKey := sys.env.get("PGP_KEY_HEX")
 
 // Custom release process
 releaseProcess := Seq[ReleaseStep](

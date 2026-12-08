@@ -5,23 +5,18 @@ set -euo pipefail
 parent_path=$( cd "$(dirname "${BASH_SOURCE[0]}")" ; pwd -P )
 cd "$parent_path/.."
 
-# decrypt sonatype.sbt + passphrase.env + key.gpg
-gpg --quiet --batch --yes --decrypt --passphrase="$GPG_PASSPHRASE" \
---output .secrets.tar .secrets.tar.gpg
-tar xvf .secrets.tar
+for var in GPG_KEY PGP_PASSPHRASE SONATYPE_USERNAME SONATYPE_PASSWORD; do
+  if [ -z "${!var:-}" ]; then
+    echo "Missing required environment variable: $var" >&2
+    exit 1
+  fi
+done
 
 # import key
-gpg --batch --import key.gpg
+echo "$GPG_KEY" | base64 --decode | gpg --batch --import
 
-# load passphrase
-source ./passphrase.env
-
-# sign artifact
+# Sign and stage artifacts locally
 sbt +publishSigned
 
-# upload artifact to sonatype (to be replaced with 'sonatypeBundleRelease' later)
-sbt +sonatypePrepare
-sbt sonatypeBundleUpload
-
-# upload artifact to sonatype and release
-sbt sonatypeBundleRelease
+# Upload the staged bundle to Sonatype Central and release it
+sbt sonaRelease

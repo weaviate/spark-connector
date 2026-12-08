@@ -8,6 +8,9 @@ jobs:
   release:
     name: Create Release
     runs-on: ubuntu-22.04
+    environment: release
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Setup JDK
@@ -29,7 +32,11 @@ jobs:
           test -f ./target/scala-2.13/spark-connector-assembly-${{ env.version }}.jar
       - name: Publish artifact to sonatype and release to maven repo
         env:
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          GPG_KEY: ${{ secrets.GPG_KEY }}
+          PGP_KEY_HEX: ${{ secrets.PGP_KEY_HEX }}
+          PGP_PASSPHRASE: ${{ secrets.PGP_PASSPHRASE }}
+          SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
+          SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
         run: |
           tools/publish_release.sh
       - name: Create Release
