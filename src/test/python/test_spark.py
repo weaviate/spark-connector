@@ -1,10 +1,10 @@
 import time
-import logging
 import os
 from os import path
 import json
 import re
 import uuid
+from datetime import datetime, timezone
 
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import from_json, col
@@ -13,14 +13,15 @@ import docker
 from pyspark.sql.types import StructType, StructField, StringType, ArrayType, DoubleType, BooleanType, IntegerType, \
     DateType
 import weaviate
+from weaviate.classes.config import DataType, Property
 import pandas as pd
-from testcontainers.kafka import KafkaContainer
+from testcontainers.community.kafka import KafkaContainer
 from kafka import KafkaProducer
 
-from .movie_schema import movie_schema
-from .event_schema import event_schema, spark_event_schema
-from .byov_schema import byov_schema, spark_byov_schema
-from .person_schema import person_schema, spark_person_schema
+from .movie_schema import movie_collection, movie_description, movie_properties
+from .event_schema import event_collection, event_description, event_properties, spark_event_schema
+from .byov_schema import byov_collection, byov_description, byov_properties, spark_byov_schema
+from .person_schema import person_collection, person_properties, spark_person_schema
 
 
 def get_connector_version():
@@ -84,36 +85,27 @@ def weaviate_client():
     time.sleep(3)
     if not wait_until_ready():
         raise RuntimeError("Weaviate is not ready, stopping tests")
-    wclient = weaviate.Client('http://localhost:8080')
-    test_class_name = "TestWillBeRemoved"
-    retries = 3
-    while retries > 0:
-        try:
-            wclient.schema.create_class({"class": test_class_name})
-            wclient.schema.delete_class(test_class_name)
-            retries -= 1
-        except Exception as e:
-            logging.info(f"error connecting to weaviate with client. Retrying in 1 second. Exception: {e}")
-            time.sleep(1)
-    yield wclient
-    client.containers.get(container_name).remove(force=True)
+    wclient = weaviate.connect_to_local(host="localhost", port=8080, grpc_port=50051)
+    try:
+        yield wclient
+    finally:
+        wclient.close()
+        client.containers.get(container_name).remove(force=True)
     time.sleep(2)
 
 
-def test_string_arrays(spark: SparkSession, weaviate_client: weaviate.Client):
-    article = {"class": "Article",
-               "properties": [
-                   {"name": "title", "dataType": ["string"]},
-                   {"name": "keywords", "dataType": ["string[]"]},
-                   {"name": "keywords2", "dataType": ["string[]"]},
-                   {"name": "keywords3", "dataType": ["string[]"]},
-                   {"name": "title2", "dataType": ["string"]},
-                   {"name": "title3", "dataType": ["string"]},
-                   {"name": "title4", "dataType": ["string"]},
-                   {"name": "title5", "dataType": ["string"]},
-                   {"name": "title6", "dataType": ["string"]},
-               ]}
-    weaviate_client.schema.create_class(article)
+def test_string_arrays(spark: SparkSession, weaviate_client: weaviate.WeaviateClient):
+    weaviate_client.collections.create("Article", properties=[
+        Property(name="title", data_type=DataType.TEXT),
+        Property(name="keywords", data_type=DataType.TEXT_ARRAY),
+        Property(name="keywords2", data_type=DataType.TEXT_ARRAY),
+        Property(name="keywords3", data_type=DataType.TEXT_ARRAY),
+        Property(name="title2", data_type=DataType.TEXT),
+        Property(name="title3", data_type=DataType.TEXT),
+        Property(name="title4", data_type=DataType.TEXT),
+        Property(name="title5", data_type=DataType.TEXT),
+        Property(name="title6", data_type=DataType.TEXT),
+    ])
 
     spark_schema = StructType([
         StructField('title', StringType(), True),
@@ -140,30 +132,27 @@ def test_string_arrays(spark: SparkSession, weaviate_client: weaviate.Client):
         .option("className", "Article") \
         .mode("append").save()
 
-    weaviate_articles = weaviate_client.data_object.get(class_name="Article").get("objects")
-    weaviate_articles.sort(key=lambda x: x["properties"]["title"], reverse=True)
+    weaviate_articles = weaviate_client.collections.use("Article").query.fetch_objects().objects
+    weaviate_articles.sort(key=lambda o: o.properties["title"], reverse=True)
     assert len(weaviate_articles) == 2
-    assert weaviate_articles[0]["properties"]["title"] == "Sam and Sam"
-    assert weaviate_articles[0]["properties"]["keywords"] == articles[0][1]
-    assert weaviate_articles[1]["properties"]["title"] == ""
-    print(articles[1])
-    assert weaviate_articles[1]["properties"]["keywords"] == articles[1][1]
+    assert weaviate_articles[0].properties["title"] == "Sam and Sam"
+    assert weaviate_articles[0].properties["keywords"] == articles[0][1]
+    assert weaviate_articles[1].properties["title"] == ""
+    assert weaviate_articles[1].properties["keywords"] == articles[1][1]
 
 
-def test_null_values(spark: SparkSession, weaviate_client: weaviate.Client):
-    article = {"class": "Article",
-               "properties": [
-                   {"name": "title", "dataType": ["string"]},
-                   {"name": "keywords", "dataType": ["string[]"]},
-                   {"name": "keywords2", "dataType": ["string[]"]},
-                   {"name": "double", "dataType": ["number"]},
-                   {"name": "doubleArray", "dataType": ["number[]"]},
-                   {"name": "integer", "dataType": ["int"]},
-                   {"name": "integerArray", "dataType": ["int[]"]},
-                   {"name": "bool", "dataType": ["boolean"]},
-                   {"name": "date", "dataType": ["date"]},
-               ]}
-    weaviate_client.schema.create_class(article)
+def test_null_values(spark: SparkSession, weaviate_client: weaviate.WeaviateClient):
+    weaviate_client.collections.create("Article", properties=[
+        Property(name="title", data_type=DataType.TEXT),
+        Property(name="keywords", data_type=DataType.TEXT_ARRAY),
+        Property(name="keywords2", data_type=DataType.TEXT_ARRAY),
+        Property(name="double", data_type=DataType.NUMBER),
+        Property(name="doubleArray", data_type=DataType.NUMBER_ARRAY),
+        Property(name="integer", data_type=DataType.INT),
+        Property(name="integerArray", data_type=DataType.INT_ARRAY),
+        Property(name="bool", data_type=DataType.BOOL),
+        Property(name="date", data_type=DataType.DATE),
+    ])
 
     spark_schema = StructType([
         StructField('title', StringType(), True),
@@ -190,26 +179,24 @@ def test_null_values(spark: SparkSession, weaviate_client: weaviate.Client):
         .option("className", "Article") \
         .mode("append").save()
 
-    weaviate_articles = weaviate_client.data_object.get(class_name="Article").get("objects")
+    weaviate_articles = weaviate_client.collections.use("Article").query.fetch_objects().objects
     assert len(weaviate_articles) == 2
-    article = weaviate_articles[1]
-    assert article["properties"]["title"] == ""
-    assert article["properties"]["keywords"] == [""]
-    assert article["properties"]["keywords2"] == []
-    assert article["properties"]["double"] == 0.0
-    assert article["properties"]["doubleArray"] == []
-    assert article["properties"]["integer"] == 0
-    assert article["properties"]["integerArray"] == []
-    assert article["properties"]["bool"] == False
-    assert article["properties"]["date"] == "1970-01-01T00:00:00Z"
+    article = weaviate_articles[1].properties
+    assert article["title"] == ""
+    assert article["keywords"] == [""]
+    assert article["keywords2"] == []
+    assert article["double"] == 0.0
+    assert article["doubleArray"] == []
+    assert article["integer"] == 0
+    assert article["integerArray"] == []
+    assert article["bool"] == False
+    assert article["date"] == datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
-def test_id_column(spark: SparkSession, weaviate_client: weaviate.Client):
-    article = {"class": "Article",
-               "properties": [
-                   {"name": "title", "dataType": ["string"]},
-               ]}
-    weaviate_client.schema.create_class(article)
+def test_id_column(spark: SparkSession, weaviate_client: weaviate.WeaviateClient):
+    weaviate_client.collections.create("Article", properties=[
+        Property(name="title", data_type=DataType.TEXT),
+    ])
 
     spark_schema = StructType([
         StructField('id', StringType(), True),
@@ -228,9 +215,9 @@ def test_id_column(spark: SparkSession, weaviate_client: weaviate.Client):
         .option("id", "id") \
         .mode("append").save()
 
-    weaviate_articles = weaviate_client.data_object.get(class_name="Article").get("objects")
+    weaviate_articles = weaviate_client.collections.use("Article").query.fetch_objects().objects
     assert len(weaviate_articles) == 1
-    assert weaviate_articles[0]["id"] == article1_id
+    assert str(weaviate_articles[0].uuid) == article1_id
 
     # PySpark converts a uuid.UUID in a StringType column to its string form.
     article2_id = uuid.UUID(int=2)
@@ -246,7 +233,7 @@ def test_id_column(spark: SparkSession, weaviate_client: weaviate.Client):
         .option("id", "id") \
         .mode("append").save()
 
-    weaviate_ids = {a["id"] for a in weaviate_client.data_object.get(class_name="Article").get("objects")}
+    weaviate_ids = {str(o.uuid) for o in weaviate_client.collections.use("Article").query.fetch_objects().objects}
     assert weaviate_ids == {article1_id, str(article2_id)}
 
 
@@ -271,8 +258,8 @@ movie_spark_schema = StructType([
 ])
 
 
-def test_large_movie_dataset(spark: SparkSession, weaviate_client: weaviate.Client):
-    weaviate_client.schema.create_class(movie_schema)
+def test_large_movie_dataset(spark: SparkSession, weaviate_client: weaviate.WeaviateClient):
+    weaviate_client.collections.create(movie_collection, description=movie_description, properties=movie_properties)
     basepath = path.dirname(__file__)
     movies_csv_path = path.abspath(path.join(basepath, "movies.csv"))
     data = pd.read_csv(movies_csv_path, engine="python", on_bad_lines='skip')
@@ -309,9 +296,8 @@ def test_large_movie_dataset(spark: SparkSession, weaviate_client: weaviate.Clie
         .option("className", "Movies") \
         .mode("append").save()
 
-    result = weaviate_client.query.aggregate("Movies").with_meta_count().do()
-    print(result)
-    assert result["data"]["Aggregate"]["Movies"][0]["meta"]["count"] == len(movies)
+    result = weaviate_client.collections.use(movie_collection).aggregate.over_all(total_count=True)
+    assert result.total_count == len(movies)
 
 
 @pytest.fixture
@@ -322,17 +308,15 @@ def kafka_host():
     kafka.stop(force=True)
 
 
-def test_kafka_streaming(spark: SparkSession, weaviate_client: weaviate.Client, tmp_path, kafka_host):
-    article = {"class": "Article",
-               "properties": [
-                   {"name": "title", "dataType": ["string"]},
-                   {"name": "keywords", "dataType": ["string[]"]},
-                   {"name": "bool", "dataType": ["boolean"]},
-                   {"name": "someint", "dataType": ["int"]},
-                   {"name": "anotherString", "dataType": ["string"]},
-                   {"name": "floatyfloat", "dataType": ["number"]},
-               ]}
-    weaviate_client.schema.create_class(article)
+def test_kafka_streaming(spark: SparkSession, weaviate_client: weaviate.WeaviateClient, tmp_path, kafka_host):
+    weaviate_client.collections.create("Article", properties=[
+        Property(name="title", data_type=DataType.TEXT),
+        Property(name="keywords", data_type=DataType.TEXT_ARRAY),
+        Property(name="bool", data_type=DataType.BOOL),
+        Property(name="someint", data_type=DataType.INT),
+        Property(name="anotherString", data_type=DataType.TEXT),
+        Property(name="floatyfloat", data_type=DataType.NUMBER),
+    ])
     producer = KafkaProducer(bootstrap_servers=[kafka_host],
                              value_serializer=lambda m: json.dumps(m).encode('ascii'))
 
@@ -378,12 +362,12 @@ def test_kafka_streaming(spark: SparkSession, weaviate_client: weaviate.Client, 
         .start()
     )
     write_stream.processAllAvailable()
-    result = weaviate_client.query.aggregate("Article").with_meta_count().do()
-    assert result["data"]["Aggregate"]["Article"][0]["meta"]["count"] == 100
+    result = weaviate_client.collections.use("Article").aggregate.over_all(total_count=True)
+    assert result.total_count == 100
 
 
-def test_kafka_streaming_event_data(spark: SparkSession, weaviate_client: weaviate.Client, tmp_path, kafka_host):
-    weaviate_client.schema.create_class(event_schema)
+def test_kafka_streaming_event_data(spark: SparkSession, weaviate_client: weaviate.WeaviateClient, tmp_path, kafka_host):
+    weaviate_client.collections.create(event_collection, description=event_description, properties=event_properties)
     producer = KafkaProducer(bootstrap_servers=[kafka_host],
                              value_serializer=lambda m: json.dumps(m).encode('ascii'))
 
@@ -419,12 +403,12 @@ def test_kafka_streaming_event_data(spark: SparkSession, weaviate_client: weavia
         .start()
     )
     write_stream.processAllAvailable()
-    result = weaviate_client.query.aggregate("Event").with_meta_count().do()
+    result = weaviate_client.collections.use(event_collection).aggregate.over_all(total_count=True)
     events_uuids = set([e["id_column"] for e in events])
-    assert result["data"]["Aggregate"]["Event"][0]["meta"]["count"] == len(events_uuids)
+    assert result.total_count == len(events_uuids)
 
-def test_kafka_person_data(spark: SparkSession, weaviate_client: weaviate.Client, tmp_path, kafka_host):
-    weaviate_client.schema.create_class(person_schema)
+def test_kafka_person_data(spark: SparkSession, weaviate_client: weaviate.WeaviateClient, tmp_path, kafka_host):
+    weaviate_client.collections.create(person_collection, properties=person_properties)
     producer = KafkaProducer(bootstrap_servers=[kafka_host],
                              value_serializer=lambda m: json.dumps(m).encode('ascii'))
 
@@ -460,12 +444,12 @@ def test_kafka_person_data(spark: SparkSession, weaviate_client: weaviate.Client
         .start()
     )
     write_stream.processAllAvailable()
-    result = weaviate_client.query.aggregate("Person").with_meta_count().do()
+    result = weaviate_client.collections.use(person_collection).aggregate.over_all(total_count=True)
     person_uuids = set([e["id_column"] for e in people])
-    assert result["data"]["Aggregate"]["Person"][0]["meta"]["count"] == len(person_uuids)
+    assert result.total_count == len(person_uuids)
 
-def test_kafka_streaming_byov_data(spark: SparkSession, weaviate_client: weaviate.Client, tmp_path, kafka_host):
-    weaviate_client.schema.create_class(byov_schema)
+def test_kafka_streaming_byov_data(spark: SparkSession, weaviate_client: weaviate.WeaviateClient, tmp_path, kafka_host):
+    weaviate_client.collections.create(byov_collection, description=byov_description, properties=byov_properties)
     producer = KafkaProducer(bootstrap_servers=[kafka_host],
                              value_serializer=lambda m: json.dumps(m).encode('ascii'))
 
@@ -502,9 +486,9 @@ def test_kafka_streaming_byov_data(spark: SparkSession, weaviate_client: weaviat
         .start()
     )
     write_stream.processAllAvailable()
-    results = weaviate_client.data_object.get(with_vector=True)
-    assert len(results['objects']) == 2
-    obj = weaviate_client.data_object.get_by_id("00000000-0000-0000-0000-000000000001", with_vector=True)
-    assert obj["vector"] == [0.001, 0.002]
-    obj = weaviate_client.data_object.get_by_id("00000000-0000-0000-0000-000000000002", with_vector=True)
-    assert obj["vector"] == [0.111, 0.222]
+    collection = weaviate_client.collections.use(byov_collection)
+    assert len(collection.query.fetch_objects().objects) == 2
+    obj = collection.query.fetch_object_by_id("00000000-0000-0000-0000-000000000001", include_vector=True)
+    assert obj.vector["default"] == pytest.approx([0.001, 0.002])
+    obj = collection.query.fetch_object_by_id("00000000-0000-0000-0000-000000000002", include_vector=True)
+    assert obj.vector["default"] == pytest.approx([0.111, 0.222])

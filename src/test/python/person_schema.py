@@ -1,49 +1,33 @@
 from pyspark.sql.types import *
+from weaviate.classes.config import DataType, Property
 
 
-person_schema = {
-    "class": "Person",
-    "properties": [
-        {
-            "dataType": ["text"],
-            "name": "firstName"
-        },
-        {
-            "dataType": ["text"],
-            "name": "lastName",
-        },
-        {
-            "dataType": ["boolean"],
-            "name": "isAlive",
-        },
-        {
-            "dataType": ["text"],
-            "name": "profession"
-        },
-        {
-            "dataType": ["text[]"],
-            "name": "description"
-        },
-        {
-            "dataType": ["object"],
-            "name": "address",
-            "nestedProperties": [
-                {"dataType": ["text"], "name": "city"},
-                {"dataType": ["text"], "name": "state"},
-                {"dataType": ["int"], "name": "zipcode"},
-                {"dataType": ["text"], "name": "country"}
-            ]
-        },
-        {
-            "dataType": ["object[]"],
-            "name": "phoneNumbers",
-            "nestedProperties": [
-                {"dataType": ["text"], "name": "number"},
-                {"dataType": ["text"], "name": "country"}
-            ]
-        }
-    ]
-}
+person_collection = "Person"
+person_properties = [
+    Property(name="firstName", data_type=DataType.TEXT),
+    Property(name="lastName", data_type=DataType.TEXT),
+    Property(name="isAlive", data_type=DataType.BOOL),
+    Property(name="profession", data_type=DataType.TEXT),
+    Property(name="description", data_type=DataType.TEXT_ARRAY),
+    Property(
+        name="address",
+        data_type=DataType.OBJECT,
+        nested_properties=[
+            Property(name="city", data_type=DataType.TEXT),
+            Property(name="state", data_type=DataType.TEXT),
+            Property(name="zipcode", data_type=DataType.INT),
+            Property(name="country", data_type=DataType.TEXT),
+        ],
+    ),
+    Property(
+        name="phoneNumbers",
+        data_type=DataType.OBJECT_ARRAY,
+        nested_properties=[
+            Property(name="number", data_type=DataType.TEXT),
+            Property(name="country", data_type=DataType.TEXT),
+        ],
+    ),
+]
 
 
 spark_person_schema = StructType([
