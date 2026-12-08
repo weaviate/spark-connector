@@ -1,16 +1,12 @@
 from pyspark.sql.types import *
+from weaviate.classes.config import DataType, Property
 
 
-byov_schema = {
-    "class": "BringYourOwnVector",
-    "description": "Collection to test bringing your own vectors",
-    "properties": [
-        {
-            "dataType": ["text"],
-            "name": "title"
-        },
-    ]
-}
+byov_collection = "BringYourOwnVector"
+byov_description = "Collection to test bringing your own vectors"
+byov_properties = [
+    Property(name="title", data_type=DataType.TEXT),
+]
 
 
 spark_byov_schema = StructType([

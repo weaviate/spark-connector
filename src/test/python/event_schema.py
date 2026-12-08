@@ -1,67 +1,22 @@
 from pyspark.sql.types import *
+from weaviate.classes.config import DataType, Property
 
 
-event_schema = {
-    "class": "Event",
-    "description": "A page on the internet",
-    "properties": [
-        #                {
-        #                    "dataType": ["text"],
-        #                    "description": "Domain of the page",
-        #                    "name": "domain",
-        #                },
-        #                {
-        #                    "dataType": ["text"],
-        #                    "description": "URL of the page",
-        #                    "name": "og_url",
-        #                },
-        #                {
-        #                    "dataType": ["text"],
-        #                    "description": "Title of the page",
-        #                    "name": "title"
-        #                },
-        {
-            "dataType": ["text"],
-            "description": "MONEY",
-            "name": "moneyline"
-        },
-        #                {
-        #                    "dataType": ["text"],
-        #                    "description": "time left",
-        #                    "name": "game_clock"
-        #                },
-        {
-            "dataType": ["text"],
-            "description": "current period",
-            "name": "current_period",
-        },
-        {
-            "dataType": ["boolean"],
-            "description": "is_live",
-            "name": "is_live",
-        },
-        # {
-        #                    "dataType": ["text"],
-        #                    "description": "over_under",
-        #                    "name": "over_under"
-        #                },
-        {
-            "dataType": ["text[]"],
-            "description": "lotta plays",
-            "name": "plays"
-        },
-        {
-            "dataType": ["text[]"],
-            "description": "lotta scores",
-            "name": "scores"
-        },
-        {
-            "dataType": ["text[]"],
-            "description": "lotta teams",
-            "name": "teams"
-        }
-    ]
-}
+event_collection = "Event"
+event_description = "A page on the internet"
+event_properties = [
+    # Property(name="domain", data_type=DataType.TEXT, description="Domain of the page"),
+    # Property(name="og_url", data_type=DataType.TEXT, description="URL of the page"),
+    # Property(name="title", data_type=DataType.TEXT, description="Title of the page"),
+    Property(name="moneyline", data_type=DataType.TEXT, description="MONEY"),
+    # Property(name="game_clock", data_type=DataType.TEXT, description="time left"),
+    Property(name="current_period", data_type=DataType.TEXT, description="current period"),
+    Property(name="is_live", data_type=DataType.BOOL, description="is_live"),
+    # Property(name="over_under", data_type=DataType.TEXT, description="over_under"),
+    Property(name="plays", data_type=DataType.TEXT_ARRAY, description="lotta plays"),
+    Property(name="scores", data_type=DataType.TEXT_ARRAY, description="lotta scores"),
+    Property(name="teams", data_type=DataType.TEXT_ARRAY, description="lotta teams"),
+]
 
 
 spark_event_schema = StructType([
