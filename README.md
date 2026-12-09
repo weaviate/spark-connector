@@ -9,6 +9,12 @@ You can choose one of the following options to install the Weaviate Spark Connec
 ### Download JAR from GitHub
 You can download the latest JAR from [GitHub releases here](https://github.com/weaviate/spark-connector/releases/latest).
 
+### Verifying the JAR
+From 1.5.0, every release JAR comes with a signed build provenance attestation. This covers the JARs on GitHub releases and on Maven Central. It proves the JAR was built by this repository's release workflow. You can check it with the [GitHub CLI](https://cli.github.com/):
+```shell
+gh attestation verify spark-connector-assembly-<version>.jar --repo weaviate/spark-connector
+```
+
 ### Building the JAR yourself
 To use in your own Spark job you will first need to build the fat jar of the package by running
 `sbt assembly` which will create the artifact in `./target/scala-2.13/spark-connector-assembly-1.5.0.jar`

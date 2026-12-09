@@ -10,7 +10,9 @@ jobs:
     runs-on: ubuntu-22.04
     environment: release
     permissions:
-      contents: write
+      contents: write      # create the GitHub release
+      id-token: write      # get the OIDC token that signs the provenance
+      attestations: write  # store the provenance attestation
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Setup JDK
@@ -26,15 +28,27 @@ jobs:
         run: |
           version=$(cat version.sbt | cut -d '"' -f2)
           echo "version=$version" >> $GITHUB_ENV
+          echo "staging_dir=target/sona-staging/io/weaviate/spark-connector_2.13/$version" >> $GITHUB_ENV
       - name: Create jar with all dependencies included
         run: |
           sbt +assembly
           test -f ./target/scala-2.13/spark-connector-assembly-${{ env.version }}.jar
-      - name: Publish artifact to sonatype and release to maven repo
+      - name: Sign and stage artifacts for Maven Central
         env:
           GPG_KEY: ${{ secrets.GPG_KEY }}
           PGP_KEY_HEX: ${{ secrets.PGP_KEY_HEX }}
           PGP_PASSPHRASE: ${{ secrets.PGP_PASSPHRASE }}
+        run: |
+          tools/stage_release.sh
+          test -f ${{ env.staging_dir }}/spark-connector_2.13-${{ env.version }}.jar
+      - name: Generate build provenance for the jars
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            ./target/scala-2.13/spark-connector-assembly-${{ env.version }}.jar
+            ${{ env.staging_dir }}/*.jar
+      - name: Publish artifacts to Maven Central
+        env:
           SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
           SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
         run: |
@@ -44,5 +58,5 @@ jobs:
         with:
           generateReleasenotes: true
           name: Release ${{ env.version }}
-          artifacts: "./target/scala-2.13/spark-connector-assembly-${{ env.version }}.jar"
+          artifacts: "./target/scala-2.13/spark-connector-assembly-${{ env.version }}.jar,${{ env.staging_dir }}/*.jar"
           artifactContentType: application/java-archive
