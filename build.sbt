@@ -99,17 +99,12 @@ ThisBuild / publishTo := {
 }
 Global / pgpSigningKey := sys.env.get("PGP_KEY_HEX")
 
-// Custom release process
+// Release process run by tools/prepare_release.sh: only sets the version and tags it.
+// Tests run on the prepare release PR, publishing runs in CI when the tag is pushed.
 releaseProcess := Seq[ReleaseStep](
   checkSnapshotDependencies,
   inquireVersions,
-  runClean,
-  runTest,
   setReleaseVersion,
   commitReleaseVersion,
-  tagRelease,
-//  publishArtifacts,   // done by CI on tag push
-  setNextVersion,
-  commitNextVersion,
-//  pushChanges         // done manually
+  tagRelease
 )
