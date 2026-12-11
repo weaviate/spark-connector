@@ -99,6 +99,18 @@ ThisBuild / publishTo := {
 }
 Global / pgpSigningKey := sys.env.get("PGP_KEY_HEX")
 
+// Signs the files that `+publish` staged in target/sona-staging, without rebuilding them,
+// so Maven Central gets the same jars that the release workflow attested.
+lazy val signStaged = taskKey[Seq[File]]("Signs the artifacts staged in target/sona-staging")
+signStaged := {
+  val signer = PgpKeys.pgpSigner.value
+  val s = streams.value
+  val skipped = Set("asc", "md5", "sha1", "sha256", "sha512")
+  val files = ((target.value / "sona-staging") ** "*").get.filter(f => f.isFile && !skipped(f.ext)).sorted
+  if (files.isEmpty) sys.error("No staged artifacts in target/sona-staging, run tools/stage_release.sh first")
+  files.map(f => signer.sign(f, new File(f.getPath + ".asc"), s))
+}
+
 // Release process run by tools/prepare_release.sh: only sets the version and tags it.
 // Tests run on the prepare release PR, publishing runs in CI when the tag is pushed.
 releaseProcess := Seq[ReleaseStep](
