@@ -5,15 +5,12 @@ set -euo pipefail
 parent_path=$( cd "$(dirname "${BASH_SOURCE[0]}")" ; pwd -P )
 cd "$parent_path/.."
 
-for var in GPG_KEY PGP_PASSPHRASE; do
-  if [ -z "${!var:-}" ]; then
-    echo "Missing required environment variable: $var" >&2
-    exit 1
-  fi
-done
+# Stage unsigned artifacts locally in target/sona-staging.
+# Signing happens later in tools/publish_release.sh, in a job that doesn't run the build.
+rm -rf target/sona-staging
+sbt +publish
 
-# import key
-echo "$GPG_KEY" | base64 --decode | gpg --batch --import
-
-# Sign and stage artifacts locally in target/sona-staging
-sbt +publishSigned
+if [ -z "$(find target/sona-staging -type f -name '*.jar')" ]; then
+  echo "sbt +publish staged no jars in target/sona-staging" >&2
+  exit 1
+fi
