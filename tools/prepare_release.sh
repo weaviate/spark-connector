@@ -9,7 +9,8 @@ print_usage() {
   echo "$0 1.5.1 --remote=upstream"
   echo ""
   echo "Creates a prepare-release-<version> branch from main, sets the release"
-  echo "version, tags it as v<version>, pushes the branch and opens a PR."
+  echo "version, tags it as v<version>, moves to the next -SNAPSHOT version,"
+  echo "pushes the branch and opens a PR."
   echo "The tag is not pushed: push it after the PR is merged to start the release."
 }
 
@@ -137,9 +138,7 @@ PR_TITLE="prepare release $VERSION"
 echo "==> Pushing branch '$RELEASE_BRANCH' to remote '$REMOTE'"
 git push --set-upstream "$REMOTE" "$RELEASE_BRANCH"
 
-PR_BODY="$PR_TITLE
-
-After this PR is merged with a merge commit (not squash), push the tag to start the release:
+PR_BODY="After this PR is merged with a merge commit (not squash), push the tag to start the release:
 \`git push $REMOTE $TAG\`"
 
 echo "==> Creating prepare release PR against '$BASE_BRANCH'"
