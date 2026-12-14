@@ -111,12 +111,15 @@ signStaged := {
   files.map(f => signer.sign(f, new File(f.getPath + ".asc"), s))
 }
 
-// Release process run by tools/prepare_release.sh: only sets the version and tags it.
-// Tests run on the prepare release PR, publishing runs in CI when the tag is pushed.
+// Release process run by tools/prepare_release.sh: sets the release version and tags it,
+// then moves to the next snapshot version. Tests run on the prepare release PR,
+// publishing runs in CI when the tag is pushed.
 releaseProcess := Seq[ReleaseStep](
   checkSnapshotDependencies,
   inquireVersions,
   setReleaseVersion,
   commitReleaseVersion,
-  tagRelease
+  tagRelease,
+  setNextVersion,
+  commitNextVersion
 )
